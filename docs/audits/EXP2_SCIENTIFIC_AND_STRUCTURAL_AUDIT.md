@@ -304,3 +304,199 @@ Repository links:
 - https://github.com/sednabcn/LLM-HypatiaX-DEV/blob/master/hypatiax/experiments/benchmarks/run_comparative_suite_benchmark_v2.py
 - https://github.com/sednabcn/LLM-HypatiaX-DEV/blob/master/hypatiax/experiments/benchmarks/run_hybrid_system_benchmark.py
 - https://github.com/sednabcn/LLM-HypatiaX-DEV/blob/master/hypatiax/core/generation/hybrid_all_domains_llm_nn/hybrid_system_llm_nn_all_domains.py
+
+
+---
+
+# Addendum — cross-experiment scientific investigation of the existing Exp2 programme
+
+**Purpose of this addendum.** The first version concentrated too narrowly on the comparative runner and the all-domain LLM+NN predictor. This addendum evaluates the wider existing Exp2 programme against the five internal mechanism layers and the three evidence stages in the investigation brief. It does not create an experiment, rename an experiment, or replace the existing design. It also corrects several interpretations that become clearer when the Protocol-30, PCA, five-system, and symbolic-engine paths are read together.
+
+## 11. Cross-experiment view: what the existing programme can and cannot answer
+
+| Existing protocol / result stream | What it already probes | Current scientific value | Main limitation in the inspected implementation/evidence |
+|---|---|---|---|
+| `exp2_feynman` / random 80/20 | Multi-domain interpolation and method comparison on the 30-equation suite | Baseline comparison across six methods | The reported (R^2) is not sufficient to establish equation recovery; some named methods do not execute the mechanism their names suggest; PureLLM is partly hardcoded |
+| `exp2_feynman_extrap` | Generalisation beyond an ordered training region | Directly probes extrapolation failure | The v2 split orders by `X[:, 0]`; the far-region evaluator has method-dependent formula support and a sign-flip correction |
+| `exp2_feynman_pca` | PCA-directed 40/60 train/held-out geometry | Tests a different, more aggressive holdout geometry | It is not a controlled PCA-only comparison against random 80/20: both geometry and training fraction change; far-region scores are not available consistently for all methods |
+| `exp2` / Protocol-30 all-30 suite | Multi-domain equation cohort across mechanics, thermodynamics, optics, electromagnetism, electrostatics, magnetism, quantum, biology, chemistry, electrochemistry, and probability | Provides breadth beyond a single domain and supports case-level failure analysis | The cohort is a custom 30-equation suite, not an independent unseen-family test; aggregate counts conceal large per-equation differences |
+| `exp2_five` | Five-system comparison using the Exp2/Protocol-30 data | Useful for comparing the systems' reported interpolation fits | Its generated extrapolation table has zero valid far-error values for all five systems; no extrapolation statistical test is therefore available |
+| Existing Rabi-frequency case records | A focused, interpretable quantum-physics failure case across random/PCA/extrapolation outputs | Shows how an apparently perfect reported fit can fail in the held-out region | It is a case-level diagnostic within existing Exp2 runs, not evidence of a standalone repeated case study or a causal intervention |
+| `suppB` noise sweep and `suppB_sc` sample-complexity sweep | Noise sensitivity and sample-count sensitivity on the existing 30-equation cohort | Adds robustness evidence under the tested settings | Noise range is limited; threshold definitions vary across tables/runs; noisy sample-complexity runs above (n=50) are not available |
+
+The current programme therefore has meaningful coverage of predictive fit, domain variation, noise, sample count, and more than one extrapolation geometry. It does **not yet** isolate the causal contribution of LLM guidance, symbolic-search choices, or scientific constraints. Nor does it yet provide uniform end-to-end extrapolation measurements for all systems.
+
+### Important distinction between the two extrapolation geometries
+
+The earlier finding that `build_extrap_split()` sorts on `X[:, 0]` applies to the v2 comparative-suite extrapolation helper. It should not be generalised to every Exp2 split:
+
+- The `exp2_feynman_extrap` / v2 helper sorts by the first input coordinate and constructs a bounded far region from that ordering. This is first-feature extrapolation.
+- The `exp2_feynman_pca` runner explicitly replaces the random split with `pca_directed_split(test_size=0.6)`. Its disclosure file records a 40% train / 60% held-out split and confirms that random 80/20 was not used.
+- PCA-directed splitting is a principal-component direction protocol. It is not, by itself, a complete one-feature-at-a-time directional suite plus a joint-direction suite.
+
+A previous investigation note refers to a separate multi-direction protocol intended to produce ten equation-direction records and a smoke run producing only three. I could not locate the corresponding protocol specification or run artifact in the current repository tree during this pass. That 3/10 coverage statement is therefore recorded as **reported but not independently verified**, not as a confirmed current-run result. The PCA protocol must not be silently treated as proof that all individual feature directions were tested.
+
+## 12. Five mechanism layers: source-level assessment
+
+### A. LLM guidance and candidate generation
+
+**What the code offers.** `HybridDiscoverySystem` supports `none`, `seed`, `hybrid`, and `fallback` modes and exposes an `llm_n_candidates` parameter. The architecture can therefore support different ways of using LLM suggestions to configure or seed symbolic search.
+
+**What the Exp2 runner actually executes.** In the inspected comparative-suite subprocess:
+- The `SymbolicEngineWithLLM` benchmark arm is explicitly constructed with `llm_mode="none"`. The source comment explains that `hybrid` mode can return the LLM answer directly above an R² threshold and skip PySR, so the benchmark deliberately disables that mode.
+- The `HybridDiscoverySystem v50_2` arm constructs `HybridDiscoverySystem(discovery_config=..., max_retries=...)` without passing `use_llm=True`. In the class constructor, `use_llm` defaults to false and the active mode is then set to `none`. Thus this Exp2 call path is pure PySR plus its validation/workflow layer, not an LLM-guided PySR hybrid.
+- The separate `HybridSystemLLMNN all-domains` arm is genuinely an LLM+NN architecture, but the Feynman physics `force_llm` override can skip the NN and return an LLM-only result.
+- The PureLLM baseline is not a clean live-LLM baseline for all Protocol-30 cases. The main paper's source audit states that 11/30 rows bypass the LLM: eight use the exact ground-truth form from the benchmark protocol, and three use a fixed form whose parameters are least-squares fitted to test data. The latter is target-informed test fitting; those rows cannot be used as independent test performance. The eight exact-form rows are also not algorithmic LLM discoveries.
+
+**Scientific consequence.** A comparison table with labels such as “SymbolicEngineWithLLM”, “HybridDiscoverySystem”, “Hybrid”, and “PureLLM” does not imply that the compared rows represent live LLM guidance, LLM+PySR cooperation, or independently generated LLM solutions. In the inspected Exp2 wrapper, two symbolic methods are running with LLM guidance disabled; one LLM+NN method may bypass the NN; and part of PureLLM is hardcoded or fitted using test data.
+
+**Audit judgement:** this is a confirmed method-identity and baseline-validity issue, not merely a theoretical risk. Exp2 does not, in its current runner configuration, isolate the contribution of LLM guidance to HybridDiscovery/PySR. Any claim that it demonstrates an LLM-guided symbolic-search advantage is unsupported by this call path.
+
+**Evidence needed in each result record:** requested and active LLM mode, whether an API call actually occurred, model/version, prompt hash, candidate count, candidate expressions and provenance, operator restrictions, whether the NN ran, and which component contributed to the final prediction.
+
+### B. Symbolic search and optimization
+
+**What the implementation does.** The symbolic methods use PySR with configurable operators, populations, parsimony, iterations, timeouts, and retries. The `HybridDiscoverySystem` implementation retries discovery with seeds derived from the attempt index and retains the best result according to the returned R². The benchmark wrapper derives an adaptive iteration budget from output-scale spread, input dimension, and metadata such as operator depth/difficulty; it also passes a large PySR budget and multiple populations. The `SymbolicEngineWithLLM` subprocess can emit a `pareto_top5` trace, showing several candidate expressions for that method.
+
+**What remains hidden.** The v50_2 result path persists the selected expression and summary metrics, but the Exp2 run logs do not provide a consistent candidate-by-candidate trace for every equation: proposal source, candidate rejection reason, validation outcome, complexity, fit, and resource cost are not uniformly retained. A final “best” expression cannot explain whether the search failed because the correct expression was never proposed, was proposed but discarded, was unreachable under the operator grammar, or was lost through constant optimization.
+
+**Scientific consequence.** Without candidate-level traces, search failures are difficult to attribute to LLM priors, operator grammar, search budget, premature convergence, or numerical optimization. The current adaptive budget also means compute effort is task-dependent. That may be sensible operationally, but method comparisons need to disclose the effective budget per case and cannot be interpreted as equal-budget comparisons merely because all methods share an outer timeout.
+
+**Audit judgement:** symbolic search is strongly represented as an implementation component, but mechanism attribution is partial. The Exp2 logs show selected expressions and, for some arms, a Pareto top-five trace; they do not provide a uniform full search history across methods.
+
+### C. Scientific constraints and equation validity
+
+**What the implementation offers.** The repository contains a layered validation stack:
+1. symbolic validation (syntax, undefined variables, symbolic pathologies);
+2. dimensional validation using variable-unit mappings;
+3. domain validation;
+4. numerical validation for non-finite values, overflow, and underflow.
+
+The dimensional validator accepts variable units and optional bounds; the ensemble validator accepts variable definitions, units, and test data. Protocol-30 metadata includes equation units/descriptions and structural hints for at least some cases.
+
+**What this does not establish.**
+- The presence of validator classes does not establish that every Exp2 equation supplied complete unit mappings, bounds, or physical constraints.
+- A validator interface accepting metadata does not prove that the metadata were populated, passed through the benchmark adapter, and acted on in a given result.
+- The v50_2 path runs symbolic discovery and then validates the discovered expression; this is not equivalent to constraining every PySR generation/mutation step by dimensional or physical rules.
+- The default physics-aware fallback is disabled in the class constructor. The existence of a physics-aware implementation is not evidence that it participated in the Exp2 results.
+- The saved Exp2 result tables do not consistently expose per-layer validation scores, supplied metadata, rejected candidates, or the reason a candidate passed/failed.
+
+**Scientific consequence.** A high (R^2) or a passing validation score cannot, without the actual unit/constraint inputs and validator outputs, establish full physical validity. Missing units or bounds weaken the meaning of a “valid” result; post-search validation can reject an invalid candidate but does not show that scientific constraints guided the search toward the right law.
+
+**Audit judgement:** the repository has useful scientific-validation infrastructure, but Exp2 evidence for its coverage and causal influence is incomplete. The existing 30-equation suite should be audited case-by-case for metadata completeness and validation outcomes before claiming systematic physical validity.
+
+### D. Generalisation and extrapolation
+
+The existing programme has more than one relevant condition: random 80/20 interpolation, first-coordinate extrapolation, PCA-directed 40/60 holdout, and the related noise/sample-complexity sweeps. These conditions should be kept distinct.
+
+**Protocol-30 PCA result.** The main paper reports HybridDiscoverySystem v50_2 at 21/30 under the random 80/20 method-reported score, 18/30 under the PCA method-reported score, but only 13/30 on the held-out 60% when the held-out score is recomputed. The PCA result table is explicitly generated from `pca_test_r2`. Four equations that passed the method-reported column fail on held-out data, and two have no valid held-out score. Thus the method-reported score is not interchangeable with held-out generalisation.
+
+**Rabi-frequency case.** The random-split table reports (R^2=1.0000) for Rabi frequency, while the PCA held-out table reports (R^2=-13.1173) (failure). The main paper identifies Rabi frequency among the cases that pass the method-reported PCA score but fail on held-out observations. This is a concrete example of interpolation/reported-fit success not implying extrapolation reliability. It is a useful existing case for tracing variable scaling, operator choices, and constant fitting; it should not be described as a new standalone experiment.
+
+**Evaluator asymmetry.** The Protocol-30 paper notes that formula-based held-out evaluation is invalid for some methods: Python `def` formula outputs are mis-evaluated by the runner (including an incorrect (e^x) result for one-variable functions and failures for multi-variable functions), while NN and some hybrid methods do not return formula strings. Consequently, valid held-out scores exist for only a subset of methods. The 13/30 HybridDiscovery held-out result is informative for that method, but it does not constitute a complete six-method ranking on the same held-out metric.
+
+**Noise and sample complexity.** Supplementary B reports noise levels from 0 to 1% and noiseless sample counts from (n=50) to (1000). It explicitly notes that noisy (n>50) runs are unavailable and that per-run tables mix recovery thresholds from 0.95 to 0.999999. It also notes that ImprovedNN changes from 0/30 to 29/30 under different thresholds at zero noise, illustrating that threshold choice can dominate the apparent trend. Cross-condition robustness claims must therefore use one fixed threshold and must disclose unavailable conditions.
+
+**Audit judgement:** generalisation is a strong existing theme, but the evidence is uneven by method and protocol. Do not collapse random interpolation, first-axis extrapolation, PCA holdout, noise robustness, and sample complexity into one “generalisation” score.
+
+### E. Evaluation and reproducibility
+
+The existing runner has useful controls—sharding, checkpoints, timeouts, resume, and logs—but scientific reproducibility requires more than successful workflow completion.
+
+**Confirmed Protocol-30 issues.**
+- The PureLLM baseline's hardcoded and test-fitted rows invalidate a naïve all-30 baseline interpretation.
+- The PCA held-out evaluator is not method-neutral because it depends on formula-string availability and contains a documented function-evaluation defect.
+- The five-system `exp2_five` extrapolation table reports (n=0) for all five methods. Its statistical-test table explicitly says “NO DATA”; the supplement explains that neither Hybrid v50_2 nor NN has even one successful finite extrapolation-error measurement. Therefore no extrapolation statistical test is reported for `exp2_five`.
+- The generated `exp2_five` performance table is labelled interpolation and reports train (R^2), not held-out extrapolation performance. It cannot substitute for the missing extrapolation comparison.
+- The `exp2_five` result set contains multiple timestamped files/shards. Aggregation must establish which canonical files and exact cases contribute to each table; the presence of multiple files is not itself evidence that they are independent replicates.
+
+**Statistical interpretation.** A per-equation table with one result per equation is not a multi-seed estimate of stochastic stability. Confidence intervals computed over equations describe variation across the chosen equation cohort, not repeated-run uncertainty for the same equation. The five-system extrapolation statistical test is absent because the needed finite paired data are absent; it must not be paraphrased as “no significant difference.” It is “not estimable from the current data.”
+
+**Audit judgement:** reproducibility infrastructure is substantial, but current result provenance, method-specific missingness, baseline contamination, and lack of repeated runs constrain the strength of inferential claims.
+
+## 13. Causal evidence: static audit, runtime instrumentation, controlled intervention
+
+The three stages in the investigation brief are retained as an evidence standard for the existing programme.
+
+| Evidence stage | What exists in the current Exp2 work | What it supports | What is still missing |
+|---|---|---|---|
+| Static source audit | Benchmark runners, method adapters, split utilities, symbolic engines, validator classes, experiment configs, and documented source corrections | Identifies actual method modes, split definitions, budget policies, and post-search validation | A single call-chain map linking each Exp2 ID to the exact method constructor, metadata, split arrays, scoring function, and result writer |
+| Runtime instrumentation | Per-run logs, task/domain JSON files, adaptive PySR traces, some `pareto_top5` records, timings, and checkpoints | Shows selected expressions, some search settings, run completion, and case-level failures | Uniform prompt/candidate traces, LLM-call records, candidate rejection/validation traces, per-component timings, token/compute/memory use, and effective budget per method/case |
+| Controlled interventions | Existing arm comparisons and different split/noise/sample-size conditions | Shows performance differences under the configured arms/conditions | A clean one-mechanism-at-a-time comparison that holds data, split, search budget, and scoring constant while changing only guidance, candidate diversity, search budget, or constraint enforcement |
+
+The existing three-arm structure of `exp2-feynman-extrapolation` should be interpreted as a method comparison, not automatically as a causal mechanism ablation. A difference between arms can arise from different architectures, search budgets, training information, output representations, or scoring paths. Similarly, the random 80/20 versus PCA 40/60 comparison changes both holdout geometry and training fraction; it does not isolate PCA direction alone.
+
+No new experiment is proposed here. The existing protocols should be used to identify which mechanism claims are already testable and which require improved trace collection or matched analysis before making causal claims.
+
+## 14. Existing Exp2 findings: evidence register
+
+The register below separates code-level facts, recorded run evidence, and unresolved hypotheses. It is intentionally not a list of new experiment proposals.
+
+| Component / existing ID | Mechanism observed | Limitation hypothesis / scientific consequence | Evidence status |
+|---|---|---|---|
+| `SymbolicEngineWithLLM` arm in `exp2`, `exp2_feynman_pca`, `exp2_five` | Benchmark subprocess forces `llm_mode="none"` | LLM-guidance contribution is not being tested by this arm despite the class name | **Confirmed from source** |
+| `HybridDiscoverySystem v50_2` arm | Runner omits `use_llm=True`; constructor default is false and active mode becomes `none` | This Exp2 arm is PySR with the v50_2 workflow/validation layer, not an LLM+PySR hybrid | **Confirmed from source** |
+| `HybridSystemLLMNN all-domains` arm | `force_llm` may skip NN for Feynman physics cases | “Hybrid” aggregate can largely or wholly represent LLM-only execution on those cases | **Confirmed from source; case prevalence requires result aggregation** |
+| PureLLM baseline in Protocol-30 | 11/30 rows bypass live LLM; 8 use exact ground-truth forms, 3 fit parameters to test data | Baseline is not a clean live-LLM comparator; test-fitted rows are contaminated | **Documented in paper/source audit; must remain excluded or separately labelled** |
+| PySR search in v50_2 | Adaptive iteration budget, multiple retries; best result selected by R² on the supplied arrays | Training-fit selection can favour overfit candidates; effective compute differs by task | **Confirmed source behaviour; impact on held-out performance needs case-level analysis** |
+| Scientific validators | Symbolic, dimensional, domain, and numerical validators exist and accept units/bounds/test data | A class/API does not prove complete constraints were supplied or enforced during search | **Infrastructure confirmed; per-case activation/coverage unresolved** |
+| `exp2_feynman_extrap` | Sorts on first input coordinate | First-axis OOD may miss other directions and joint shifts | **Confirmed from source** |
+| `exp2_feynman_pca` | PCA-directed 40/60 split | More demanding held-out geometry, but differs from random 80/20 in both geometry and train fraction | **Confirmed from source and disclosure JSON** |
+| Protocol-30 Rabi frequency | Random table (R^2=1.0000); PCA held-out table (R^2=-13.1173) | Near-perfect reported fit can coexist with severe held-out failure | **Confirmed in generated result tables** |
+| Protocol-30 held-out evaluation | Function-string parser fails/mis-evaluates some method outputs; NN outputs may not expose formulas | Method comparison uses non-uniform evaluation availability | **Documented in main paper; exact affected cases are enumerated there** |
+| `exp2_five` extrapolation | All five systems have (n=0) valid extrapolation-error values | No extrapolation ranking or significance test is estimable | **Confirmed in generated tables and supplement** |
+| `suppB` / `suppB_sc` | Noise and noiseless sample-count sweeps | Robustness is only established within tested noise/sample settings and a fixed threshold | **Existing data documented; thresholds/coverage need careful harmonisation** |
+| Multi-direction protocol mentioned in prior investigation notes | Intended feature-wise plus joint directional coverage; reported smoke coverage 3/10 | The current repository checkout does not expose the corresponding spec/run artifact, so completeness cannot be assessed | **Unverified reference; do not treat 3/10 as confirmed current evidence** |
+
+## 15. Required runtime evidence for the existing programme
+
+The current logs already demonstrate that useful runtime instrumentation is feasible: the symbolic-engine trace can expose adaptive iteration counts, PySR timeouts, operator/feature transformations, and a Pareto top-five list. The same evidence should be made consistent across existing methods rather than introducing another benchmark.
+
+For each equation × method × split record, the evidence needed to interpret existing results is:
+
+- **Identity and provenance:** experiment ID, equation ID/domain, source commit, run/shard ID, seed, split protocol and exact train/held-out row identifiers.
+- **LLM guidance:** whether the API was called; model/version; prompt/template hash; raw candidate list; candidate source; temperature; operator/search restrictions; and whether the final formula descended from an LLM proposal.
+- **Symbolic search:** operator set, constants/initialisation, population size, iteration count, retry seeds, stopping reason, Pareto candidates, objective values, complexity, and time per candidate/search stage.
+- **Scientific validation:** exact units, bounds, variable descriptions, physical/domain constraints supplied; each validator's score and rejection reason; and whether validation was used only after search or during candidate generation.
+- **Hybrid routing:** whether LLM, NN, PySR, or ensemble components ran; predictions from each component; routing decision; blend weights; fallback reason; and the exact final predictor.
+- **Evaluation:** training, validation, and final held-out scores computed on named disjoint arrays; raw predictions; absolute errors; missing/failure reason; and denominator/case inclusion.
+- **Resources and reproducibility:** wall time, API tokens/cost, CPU/GPU/memory, timeout, package/model versions, effective resolved configuration, and cache status.
+
+These fields make it possible to distinguish: (i) a candidate was never generated; (ii) it was generated but excluded by grammar/constraints; (iii) it was generated but lost during optimization or selection; (iv) it was selected but failed physical validation; or (v) it fit training data but failed independent extrapolation.
+
+## 16. Integrated scientific conclusions and claim boundaries
+
+The existing Exp2 programme can support the following cautious conclusions:
+
+1. **The programme does test multiple regimes.** Random interpolation, first-coordinate extrapolation, PCA-directed 40/60 holdout, multi-domain equations, noise levels, and sample counts are all represented in existing configurations or result streams.
+2. **Extrapolation failure is real and case-dependent.** The Rabi-frequency example is a concrete case where the random result is near-perfect while the PCA-held-out score is strongly negative. This supports the need to separate fit from generalisation.
+3. **The current method labels overstate mechanism coverage.** In the Exp2 runner, the `SymbolicEngineWithLLM` and `HybridDiscoverySystem v50_2` arms execute with LLM guidance disabled; the all-domain LLM+NN arm can bypass the NN. The current comparison therefore does not cleanly establish the contribution of LLM-guided symbolic search or genuine LLM–NN cooperation.
+4. **The PureLLM comparison is not clean across all Protocol-30 equations.** Hardcoded ground-truth formulas and test-fitted parameters must be disclosed and excluded from any claim about live LLM discovery.
+5. **Scientific-validity infrastructure exists, but scientific-validity evidence is incomplete.** The validator stack is useful, but per-case units, bounds, domain constraints, validator outputs, and search-time enforcement are not uniformly demonstrated in the Exp2 result artifacts.
+6. **The five-system extrapolation comparison is presently unavailable, not negative.** With zero finite far-error observations for the five methods, no extrapolation ranking or significance test can be claimed from `exp2_five`.
+7. **Existing arm comparisons are not yet causal mechanism tests.** They compare configured systems, but they do not isolate a single internal mechanism under matched data, search budget, and evaluation conditions.
+
+Accordingly, the strongest current interpretation is that Exp2 provides a useful comparative and failure-discovery foundation, but it does not yet establish a general causal explanation of hybrid advantages. The main barriers are method-identity ambiguity, baseline contamination, inconsistent held-out evaluation, incomplete candidate/validator traces, and absent extrapolation coverage in `exp2_five`.
+
+The existing Exp2 programme should remain the object of investigation. The next analytical work is to reconcile each existing result with its actual execution path and evidence register, not to create another experiment.
+
+## 17. Additional source files and artifacts reviewed for this addendum
+
+- `hypatiax/experiments/benchmarks/run_comparative_suite_benchmark_v2.py`
+- `hypatiax/experiments/benchmarks/run_comparative_suite_benchmark_pca.py`
+- `hypatiax/protocols/experiment_protocol_all_30.py`
+- `hypatiax/tools/symbolic/hybrid_system_v50_2.py`
+- `hypatiax/tools/symbolic/symbolic_engine.py`
+- `hypatiax/tools/validation/dimensional_validator.py`
+- `hypatiax/tools/validation/ensemble_validator.py`
+- `hypatiax/data/results/comparison_results/feynman-tests/exp2_pca_4060/split_protocol_disclosure.json`
+- `hypatiax/data/results/comparison_results/feynman-tests/exp2_pca_4060/exp2_pca_4060_run.log`
+- `paper/tables/randomsplit.tex`
+- `paper/tables/pcasplit.tex`
+- `paper/tables/five_system_exp2five_performance.tex`
+- `paper/tables/five_system_exp2five_extrapolation.tex`
+- `paper/tables/five_system_exp2five_stat_tests.tex`
+- `paper/supp_benchmark_report.tex`
+- `paper/jmlr_paper_main.tex`
+- `paper/post_submission_report.tex`
+
