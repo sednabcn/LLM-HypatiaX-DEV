@@ -500,3 +500,10 @@ The existing Exp2 programme should remain the object of investigation. The next 
 - `paper/jmlr_paper_main.tex`
 - `paper/post_submission_report.tex`
 
+
+
+### Clarification to Sections 12B and 12C — candidate visibility and “typed contracts”
+
+The HybridDiscovery architecture can instantiate `SymbolicEngineWithLLM` when `use_llm=True` and an API key is available. In that architecture, the inner engine returns a selected discovery result; the outer workflow then validates that result. This creates a candidate-visibility limitation: unless the engine explicitly returns and the runner persists the full candidate set, the outer validator cannot independently compare every LLM/PySR proposal or reconstruct why a discarded proposal lost. The current Exp2 wrapper makes this distinction even more important: it does **not** pass `use_llm=True`, so the candidate-visibility issue in the Exp2 run is primarily visibility into PySR's inner Pareto/search selection, not evidence that an LLM candidate Pareto stage was active.
+
+I also did not locate a dedicated `ScientificContract`/typed-contract object in the Exp2 execution path. What is directly present is metadata for variable descriptions/units and a validator interface that accepts units, bounds, and test data. Those are valuable typed inputs, but they should not be described as a fully enforced scientific contract unless the audit can show, for each equation, the populated metadata, the exact values passed through the adapter, and the resulting validator decisions. In particular, post-discovery validation is not the same as enforcing dimensional and physical constraints during symbolic candidate generation.
